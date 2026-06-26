@@ -1,0 +1,36 @@
+name: haproxy-lb
+
+# Lưu ý: đây chỉ minh hoạ 2 instance HAProxy cho dev. Keepalived/VRRP cần L2
+# multicast nên KHÔNG chạy đúng trong bridge network mặc định — VIP thật hãy
+# triển khai trên VM (xem ../README.md).
+
+services:
+  haproxy-1:
+    image: haproxy:2.9-alpine
+    container_name: haproxy-1
+    restart: unless-stopped
+    volumes:
+      - ../config/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    ports:
+      - "5432:5432"
+      - "5433:5433"
+      - "6379:6379"
+      - "7000:7000"
+    networks: [lbnet]
+
+  haproxy-2:
+    image: haproxy:2.9-alpine
+    container_name: haproxy-2
+    restart: unless-stopped
+    volumes:
+      - ../config/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    ports:
+      - "15432:5432"
+      - "15433:5433"
+      - "16379:6379"
+      - "17000:7000"
+    networks: [lbnet]
+
+networks:
+  lbnet:
+    driver: bridge

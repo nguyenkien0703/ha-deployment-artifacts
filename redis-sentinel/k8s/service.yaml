@@ -1,0 +1,33 @@
+# Headless service cho stable DNS của các Redis pod (redis-0.redis, redis-1.redis, ...)
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  labels:
+    app: redis-sentinel
+spec:
+  clusterIP: None
+  selector:
+    app: redis-sentinel
+    component: redis
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: 6379
+---
+# Headless service cho Sentinel
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-sentinel
+  labels:
+    app: redis-sentinel
+spec:
+  clusterIP: None
+  selector:
+    app: redis-sentinel
+    component: sentinel
+  ports:
+    - name: sentinel
+      port: 26379
+      targetPort: 26379

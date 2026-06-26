@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redis-sentinel
+  labels:
+    app: redis-sentinel
+    component: sentinel
+spec:
+  serviceName: redis-sentinel
+  replicas: 3
+  selector:
+    matchLabels:
+      app: redis-sentinel
+      component: sentinel
+  template:
+    metadata:
+      labels:
+        app: redis-sentinel
+        component: sentinel
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app: redis-sentinel
+                    component: sentinel
+                topologyKey: kubernetes.io/hostname
+      initContainers:
+        - name: init-sentinel
+          image: redis:7.2-alpine
+          command: ["sh", "/scripts/init-sentinel.sh"]
+          volumeMounts:
+            - { name: config, mountPath: /config }
+            - { name: scripts, mountPath: /scripts }
+            - { name: sentinel-conf, mountPath: /tmp }
+      containers:
+        - name: sentinel
+          image: redis:7.2-alpine
+          command: ["redis-sentinel", "/tmp/sentinel.conf"]
+          ports:
+            - { name: sentinel, containerPort: 26379 }
+          volumeMounts:
+            - { name: sentinel-conf, mountPath: /tmp }
+          readinessProbe:
+            tcpSocket: { port: 26379 }
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          resources:
+            requests: { cpu: "50m", memory: "64Mi" }
+            limits: { cpu: "200m", memory: "128Mi" }
+      volumes:
+        - name: config
+          configMap: { name: redis-config }
+        - name: scripts
+          configMap:
+            name: redis-config
+            items:
+              - { key: init-sentinel.sh, path: init-sentinel.sh }
+        - name: sentinel-conf
+          emptyDir: {}

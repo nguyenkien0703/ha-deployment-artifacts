@@ -1,0 +1,41 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: redis-config
+  labels:
+    app: redis-sentinel
+data:
+  redis.conf: |
+    port 6379
+    protected-mode no
+    appendonly yes
+    appendfsync everysec
+    dir /data
+    requirepass ChangeMe_RedisPass
+    masterauth ChangeMe_RedisPass
+  sentinel.conf: |
+    port 26379
+    protected-mode no
+    dir /tmp
+    sentinel resolve-hostnames yes
+    sentinel announce-hostnames yes
+  # Khởi tạo: pod-0 là master ban đầu, các pod khác replicaof pod-0
+  init-redis.sh: |
+    #!/bin/sh
+    set -eu
+    cp /config/redis.conf /etc/redis/redis.conf
+    HOSTNAME="$(hostname)"
+    if [ "$HOSTNAME" != "redis-0" ]; then
+      echo "replicaof redis-0.redis 6379" >> /etc/redis/redis.conf
+    fi
+  init-sentinel.sh: |
+    #!/bin/sh
+    set -eu
+    cp /config/sentinel.conf /tmp/sentinel.conf
+    cat >> /tmp/sentinel.conf <<EOF
+    sentinel monitor mymaster redis-0.redis 6379 2
+    sentinel auth-pass mymaster ChangeMe_RedisPass
+    sentinel down-after-milliseconds mymaster 5000
+    sentinel parallel-syncs mymaster 1
+    sentinel failover-timeout mymaster 15000
+    EOF

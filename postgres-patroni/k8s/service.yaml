@@ -1,0 +1,69 @@
+# Headless service cho stable DNS của các Patroni pod
+apiVersion: v1
+kind: Service
+metadata:
+  name: patroni
+  labels:
+    app: patroni
+spec:
+  clusterIP: None
+  selector:
+    app: patroni
+  ports:
+    - { name: postgresql, port: 5432 }
+    - { name: patroni-api, port: 8008 }
+---
+# Service trỏ tới PRIMARY. Patroni gắn label role=master vào pod đang là leader.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-primary
+  labels:
+    app: patroni
+spec:
+  selector:
+    app: patroni
+    role: master
+  ports:
+    - { name: postgresql, port: 5432, targetPort: 5432 }
+---
+# Service trỏ tới REPLICA (read-only), cân bằng tải.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-replica
+  labels:
+    app: patroni
+spec:
+  selector:
+    app: patroni
+    role: replica
+  ports:
+    - { name: postgresql, port: 5432, targetPort: 5432 }
+---
+# RBAC tối thiểu để Patroni cập nhật label/endpoints (khi dùng k8s làm DCS).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: patroni
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: patroni
+rules:
+  - apiGroups: [""]
+    resources: ["endpoints", "pods", "services", "configmaps"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: patroni
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: patroni
+subjects:
+  - kind: ServiceAccount
+    name: patroni

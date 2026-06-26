@@ -1,0 +1,49 @@
+name: consul-cluster
+
+x-consul-common: &consul-common
+  image: hashicorp/consul:1.18
+  restart: unless-stopped
+  networks: [consulnet]
+
+services:
+  consul-1:
+    <<: *consul-common
+    container_name: consul-1
+    command: >
+      agent -server -bootstrap-expect=3 -node=consul-1
+      -client=0.0.0.0 -ui
+      -retry-join=consul-2 -retry-join=consul-3
+      -data-dir=/consul/data
+    volumes: [consul1-data:/consul/data]
+    ports:
+      - "8500:8500"   # HTTP API + UI
+      - "8600:8600/udp"  # DNS
+
+  consul-2:
+    <<: *consul-common
+    container_name: consul-2
+    command: >
+      agent -server -bootstrap-expect=3 -node=consul-2
+      -client=0.0.0.0
+      -retry-join=consul-1 -retry-join=consul-3
+      -data-dir=/consul/data
+    volumes: [consul2-data:/consul/data]
+
+  consul-3:
+    <<: *consul-common
+    container_name: consul-3
+    command: >
+      agent -server -bootstrap-expect=3 -node=consul-3
+      -client=0.0.0.0
+      -retry-join=consul-1 -retry-join=consul-2
+      -data-dir=/consul/data
+    volumes: [consul3-data:/consul/data]
+
+networks:
+  consulnet:
+    driver: bridge
+
+volumes:
+  consul1-data:
+  consul2-data:
+  consul3-data:

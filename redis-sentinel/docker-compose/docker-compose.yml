@@ -1,0 +1,75 @@
+name: redis-sentinel-ha
+
+x-redis-common: &redis-common
+  image: redis:7.2-alpine
+  restart: unless-stopped
+  networks: [redisnet]
+
+services:
+  redis-master:
+    <<: *redis-common
+    container_name: redis-master
+    command: redis-server /etc/redis/redis.conf
+    volumes:
+      - ./redis/master.conf:/etc/redis/redis.conf:ro
+      - master-data:/data
+    ports:
+      - "6379:6379"
+
+  redis-replica-1:
+    <<: *redis-common
+    container_name: redis-replica-1
+    command: redis-server /etc/redis/redis.conf
+    volumes:
+      - ./redis/replica.conf:/etc/redis/redis.conf:ro
+      - replica1-data:/data
+    depends_on: [redis-master]
+
+  redis-replica-2:
+    <<: *redis-common
+    container_name: redis-replica-2
+    command: redis-server /etc/redis/redis.conf
+    volumes:
+      - ./redis/replica.conf:/etc/redis/redis.conf:ro
+      - replica2-data:/data
+    depends_on: [redis-master]
+
+  sentinel-1:
+    <<: *redis-common
+    container_name: sentinel-1
+    # Copy sang file ghi được vì sentinel rewrite config lúc runtime
+    command: sh -c "cp /etc/redis/sentinel.conf /tmp/sentinel.conf && redis-sentinel /tmp/sentinel.conf"
+    volumes:
+      - ./sentinel/sentinel.conf:/etc/redis/sentinel.conf:ro
+    ports:
+      - "26379:26379"
+    depends_on: [redis-master, redis-replica-1, redis-replica-2]
+
+  sentinel-2:
+    <<: *redis-common
+    container_name: sentinel-2
+    command: sh -c "cp /etc/redis/sentinel.conf /tmp/sentinel.conf && redis-sentinel /tmp/sentinel.conf"
+    volumes:
+      - ./sentinel/sentinel.conf:/etc/redis/sentinel.conf:ro
+    ports:
+      - "26380:26379"
+    depends_on: [redis-master, redis-replica-1, redis-replica-2]
+
+  sentinel-3:
+    <<: *redis-common
+    container_name: sentinel-3
+    command: sh -c "cp /etc/redis/sentinel.conf /tmp/sentinel.conf && redis-sentinel /tmp/sentinel.conf"
+    volumes:
+      - ./sentinel/sentinel.conf:/etc/redis/sentinel.conf:ro
+    ports:
+      - "26381:26379"
+    depends_on: [redis-master, redis-replica-1, redis-replica-2]
+
+networks:
+  redisnet:
+    driver: bridge
+
+volumes:
+  master-data:
+  replica1-data:
+  replica2-data:

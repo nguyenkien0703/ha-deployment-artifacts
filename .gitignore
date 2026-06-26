@@ -1,0 +1,22 @@
+# Local state / data — không commit dữ liệu runtime
+*.local
+.env
+.env.*
+!.env.example
+
+# Docker volumes mounted locally
+**/data/
+**/pgdata/
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Secrets thật (chỉ commit file .example)
+*secret*.yaml
+!*secret*.example.yaml
+*.key
+*.pem
+*.crt

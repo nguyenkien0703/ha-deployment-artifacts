@@ -1,0 +1,42 @@
+# Values cho HashiCorp Consul Helm chart (production-leaning, có chú thích để siết thêm)
+# helm install consul hashicorp/consul -f helm-values.yaml -n consul --create-namespace
+
+global:
+  name: consul
+  datacenter: dc1
+  # Bật cho production:
+  # tls:
+  #   enabled: true
+  # gossipEncryption:
+  #   autoGenerate: true
+  # acls:
+  #   manageSystemACLs: true
+
+server:
+  replicas: 3
+  bootstrapExpect: 3
+  storage: 5Gi
+  # storageClass: fast-ssd
+  affinity: |
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchLabels:
+              app: {{ template "consul.name" . }}
+              release: "{{ .Release.Name }}"
+              component: server
+          topologyKey: kubernetes.io/hostname
+  resources:
+    requests: { cpu: "100m", memory: "256Mi" }
+    limits: { cpu: "500m", memory: "512Mi" }
+
+client:
+  enabled: true
+
+ui:
+  enabled: true
+  service:
+    type: ClusterIP   # đổi sang LoadBalancer/Ingress nếu cần truy cập ngoài
+
+connectInject:
+  enabled: false   # bật nếu dùng service mesh

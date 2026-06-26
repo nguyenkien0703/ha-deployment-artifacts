@@ -1,0 +1,74 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redis
+  labels:
+    app: redis-sentinel
+    component: redis
+spec:
+  serviceName: redis
+  replicas: 3
+  selector:
+    matchLabels:
+      app: redis-sentinel
+      component: redis
+  template:
+    metadata:
+      labels:
+        app: redis-sentinel
+        component: redis
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app: redis-sentinel
+                    component: redis
+                topologyKey: kubernetes.io/hostname
+      initContainers:
+        - name: init-config
+          image: redis:7.2-alpine
+          command: ["sh", "/scripts/init-redis.sh"]
+          volumeMounts:
+            - { name: config, mountPath: /config }
+            - { name: scripts, mountPath: /scripts }
+            - { name: redis-conf, mountPath: /etc/redis }
+      containers:
+        - name: redis
+          image: redis:7.2-alpine
+          command: ["redis-server", "/etc/redis/redis.conf"]
+          ports:
+            - { name: redis, containerPort: 6379 }
+          volumeMounts:
+            - { name: redis-conf, mountPath: /etc/redis }
+            - { name: data, mountPath: /data }
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "-a", "ChangeMe_RedisPass", "ping"]
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          resources:
+            requests: { cpu: "100m", memory: "256Mi" }
+            limits: { cpu: "500m", memory: "512Mi" }
+      volumes:
+        - name: config
+          configMap: { name: redis-config }
+        - name: scripts
+          configMap:
+            name: redis-config
+            items:
+              - { key: init-redis.sh, path: init-redis.sh }
+        - name: redis-conf
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        # storageClassName: fast-ssd   # đặt storage class phù hợp
+        resources:
+          requests:
+            storage: 5Gi

@@ -1,0 +1,65 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: patroni
+  labels:
+    app: patroni
+spec:
+  serviceName: patroni
+  replicas: 3
+  selector:
+    matchLabels:
+      app: patroni
+  template:
+    metadata:
+      labels:
+        app: patroni
+    spec:
+      serviceAccountName: patroni   # cần RBAC nếu dùng k8s endpoints; với etcd có thể bỏ
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app: patroni
+                topologyKey: kubernetes.io/hostname
+      containers:
+        - name: patroni
+          image: ghcr.io/zalando/spilo-16:3.2-p2
+          command: ["/bin/bash", "/config/entrypoint.sh"]
+          env:
+            - name: POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: POD_IP
+              valueFrom: { fieldRef: { fieldPath: status.podIP } }
+          ports:
+            - { name: postgresql, containerPort: 5432 }
+            - { name: patroni-api, containerPort: 8008 }
+          volumeMounts:
+            - { name: config, mountPath: /config }
+            - { name: pgdata, mountPath: /home/postgres/pgdata }
+          readinessProbe:
+            httpGet: { path: /readiness, port: 8008 }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /liveness, port: 8008 }
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "250m", memory: "512Mi" }
+            limits: { cpu: "1", memory: "1Gi" }
+      volumes:
+        - name: config
+          configMap: { name: patroni-config }
+  volumeClaimTemplates:
+    - metadata:
+        name: pgdata
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        # storageClassName: fast-ssd
+        resources:
+          requests:
+            storage: 10Gi

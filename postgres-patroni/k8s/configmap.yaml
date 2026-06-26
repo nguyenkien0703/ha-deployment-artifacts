@@ -1,0 +1,72 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: patroni-config
+  labels:
+    app: patroni
+data:
+  # Template patroni.yml. Các giá trị *_HOST/NAME được điền runtime qua entrypoint
+  # (dùng biến môi trường POD_NAME, POD_IP từ downward API trong StatefulSet).
+  patroni.yml.tpl: |
+    scope: pg-cluster
+    namespace: /service/
+    name: ${POD_NAME}
+
+    restapi:
+      listen: 0.0.0.0:8008
+      connect_address: ${POD_IP}:8008
+
+    etcd3:
+      hosts:
+        - etcd-0.etcd:2379
+        - etcd-1.etcd:2379
+        - etcd-2.etcd:2379
+
+    bootstrap:
+      dcs:
+        ttl: 30
+        loop_wait: 10
+        retry_timeout: 10
+        maximum_lag_on_failover: 1048576
+        synchronous_mode: false
+        postgresql:
+          use_pg_rewind: true
+          parameters:
+            max_connections: 200
+            shared_buffers: 256MB
+            wal_level: replica
+            hot_standby: "on"
+            max_wal_senders: 10
+            max_replication_slots: 10
+            wal_keep_size: 512MB
+      initdb:
+        - encoding: UTF8
+        - data-checksums
+      pg_hba:
+        - host replication replicator 0.0.0.0/0 md5
+        - host all all 0.0.0.0/0 md5
+
+    postgresql:
+      listen: 0.0.0.0:5432
+      connect_address: ${POD_IP}:5432
+      data_dir: /home/postgres/pgdata/data
+      pgpass: /tmp/pgpass
+      authentication:
+        superuser:
+          username: postgres
+          password: ChangeMe_SuperPass
+        replication:
+          username: replicator
+          password: ChangeMe_ReplPass
+
+    tags:
+      nofailover: false
+      noloadbalance: false
+      clonefrom: false
+      nosync: false
+  entrypoint.sh: |
+    #!/bin/bash
+    set -eu
+    export POD_NAME POD_IP
+    envsubst < /config/patroni.yml.tpl > /tmp/patroni.yml
+    exec patroni /tmp/patroni.yml
